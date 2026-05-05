@@ -1,0 +1,127 @@
+# -*- mode: sh; -*-
+# created 2016-11-16
+
+# format: "name:BACKUPTOPATH/archivename.tgz:BACKUPFROMPATH". \ breaks newline.
+# if you want to backup multiple files / folders, add both to the 'from' path
+# separated by a space.
+# If your path has a space, please use the windows <first6characters>~N format,
+# e.g. PROGRA~1 for Program Files, PROGRA~2 for Program Files x86, etc.
+backuplocations=("emacs:\
+/cygdrive/b/Dropbox/backups/emacs/emacs_$(date +%Y-%m-%d).tgz:\
+~/.emacs.d/_"
+		 "plaintext:\
+/cygdrive/b/GOOGLE~1/backups/_PLAIN~1/plaintext_$(date +%Y-%m-%d).tgz:\
+/cygdrive/b/Dropbox/Apps/PLAINT~1"
+		 "onep:\
+/cygdrive/b/GOOGLE~1/backups/_1PASS~1/1Password_$(date +%Y-%m-%d).tgz:\
+/cygdrive/b/Dropbox/1Password"
+		 "dayone:\
+/cygdrive/b/GOOGLE~1/backups/_DAYON~1/dayone_$(date +%Y-%m-%d).tgz:\
+/cygdrive/b/Dropbox/Apps/DAYONE~1"
+		 "ahk:\
+/cygdrive/b/GOOGLE~1/backups/ahk/ahk_$(date +%Y-%m-%d).tgz:\
+/cygdrive/c/Users/Chen/Documents/AutoHotkey.ahk /cygdrive/a/progra~1/AutoHotkey/Lib"
+		 "rain:\
+/cygdrive/b/GOOGLE~1/backups/Rainmeter/rain_$(date +%Y-%m-%d).tgz:\
+/cygdrive/c/Users/Chen/docume~1/Rainmeter/Skins/minimal-monitoring"
+		 "dot:\
+/cygdrive/b/Dropbox/backups/dotfiles/dot_$(date +%Y-%m-%d).tgz:\
+~/.plus_backup ~/.bash_prompt ~/.bashrc ~/.gitconfig ~/.minttyrc ~/.vimrc"
+		 "launchy:\
+/cygdrive/b/Dropbox/backups/launchy/launchy_$(date +%Y-%m-%d).tgz:\
+/cygdrive/a/progra~1/launchy/skins/cmdand~1"
+		"firefox:\
+/cygdrive/b/google~1/backups/browser/firefox_$(date +%Y-%m-%d).tgz:\
+$firefoxprofilefolder/jetpack $firefoxprofilefolder/superstart $firefoxprofilefolder/prefs.js $firefoxprofilefolder/places.sqlite"
+                "blender:\
+/cygdrive/b/dropbox/backups/blender/blender_$(date +%Y-%m-%d).tgz:\
+/cygdrive/c/users/chen/appdata/roaming/blende~1/blender/2.78")
+
+firefoxprofilefolder="/cygdrive/c/Users/Chen/AppData/Roaming/Mozilla/Firefox/Profiles/my5jl9d5.default-1428497541503"
+
+function backup()
+{
+    # Initialise variables
+    BACKUPTO=""
+    BACKUPFROM=""
+    LASTBACKUPDATE=""
+    for i in "${!backuplocations[@]}"; do
+	# Split each array item into an array of its own
+	IFS=":" read -ra backupvarsforthis <<< "${backuplocations[$i]}"
+	# Check the argument refers to something we have backup paths set up for
+	if [ "$1" == "${backupvarsforthis[0]}" ]; then
+	    # Descriptive names for the paths we want to use
+	    BACKUPTO=${backupvarsforthis[1]}
+	    BACKUPFROM=${backupvarsforthis[2]}
+	    # Handle ~ in path
+	    BACKUPFROM=${BACKUPFROM/"~/"/"$HOME/"}
+	    BACKUPFROM=${BACKUPFROM//" ~/"/" $HOME/"}
+	    BACKUPTO=${BACKUPTO/"~/"/"$HOME/"}
+	    # Get last backup date from file
+	    if [ -f ~/.plus_backup_history ]; then
+		for line in `cat ~/.plus_backup_history`; do
+		    IFS=":" read -ra linedate <<< "$line"
+		    for l in "${linedate[@]}"; do
+			if [ "$1" == "${linedate[0]}" ]; then
+			    LASTBACKUPDATE="${linedate[1]}"
+			fi
+		    done
+		done
+	    fi
+	    # Give the user some information and ask for confirmation
+	    echo " Last backup was performed at ${LASTBACKUPDATE}"
+	    printf " \033[1;33mbackup\033[0m ${BACKUPFROM} 
+ \033[1;33mto\033[0m     ${BACKUPTO}\033[1;33m?\033[0m "
+	    read choice
+	    if [ "$choice" == "y" ] || [ "$choice" == "yes" ]; then
+		echo "$FUNCNAME: Please wait..."
+		tar -cf $BACKUPTO $BACKUPFROM
+		# Check tar did its job
+		if [ "$?" == 0 ]; then
+		    if [ -f ~/.plus_backup_history ]; then
+			# Update backup date
+		        sed -i "s/$1:.*/$1:$(date +%Y-%m-%d)/g" ~/.plus_backup_history
+			# If there is not an entry for it in history yet, add it
+			grep -q "$1:" ~/.plus_backup_history ||
+			    echo "$1:$(date +%Y-%m-%d)" >> ~/.plus_backup_history
+		    else
+			echo "$1:$(date +%Y-%m-%d)" > ~/.plus_backup_history
+		    fi
+		    echo "$FUNCNAME: Backup successful."
+		    case "$2" in # bad
+			-s | --show)
+			    cd $(dirname "${BACKUPTO}")
+		    esac
+		    return 0
+		else
+		    echo "$FUNCNAME: ^ something went wrong evidently, check your paths (or it could be a bug)."
+		    return 3
+		fi
+	    else
+		return
+	    fi
+	fi
+    done
+    if [ "$2" == "-s" ] && [ "$BACKUPTO" != "" ]; then
+	cd "$BACKUPTO"
+    fi
+    if [ "$2" == "s" ]; then
+	echo "hello"
+	cd "$BACKUPTO"
+    fi
+    # how to make this echo only when parameter is invalid or nonexisting?
+	echo "Usage: backup [OPTION] [SWITCH?]
+
+  emacs	      backup ~/.emacs.d/_
+  plaintext   backup plaintext folder
+  onep	      backup 1Password folder
+  dayone      backup Day One logs
+  ahk	      backup AutoHotkey.ahk and Lib
+  rain	      backup selected Rainmeter skins
+  dot	      backup assorted dotfiles, including this very script
+  launchy     cmd and vs combined skin
+  firefox     some stuff from firefox profile folder
+  blender     blender config. path needs to be updated every version
+
+  -s, --show  cd to directory backup was stored in following creation"
+}

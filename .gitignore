@@ -1,0 +1,10 @@
+__pycache__
+bin
+obj
+Debug
+x64
+.vs
+*.aps
+*.layout
+*.depend
+*.db
